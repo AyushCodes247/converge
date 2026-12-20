@@ -8,6 +8,13 @@
       "when": 1797683840864,
       "tag": "0000_cool_alice",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797782057781,
+      "tag": "0001_sturdy_deathbird",
+      "breakpoints": true
     }
   ]
 }

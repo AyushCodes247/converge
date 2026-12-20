@@ -10,22 +10,32 @@ const envSchema = z.object({
   // ALLOWED CORS ORIGIN
   CORS_ORIGIN: z.string().min(1),
 
-  // Postgresql
+  // POSTGRESQL
   DATABASE_URI: z.string().min(1),
 
-  // Application Environment
+  // APPLICATION ENVIRONMENT
   NODE_ENV: z
     .enum(["development", "production", "test"])
     .default("development"),
 
-  // JSONWEBTOKEN (JWT) Authentication
+  // JSONWEBTOKEN (JWT) AUTHENTICATION
   JWT_ACCESS: z.string().min(1),
   JWT_REFRESH: z.string().min(1),
 
-  // Redis
+  // REDIS
   REDIS_HOST: z.string().min(1).default("127.0.0.1"),
   REDIS_PORT: z.coerce.number().int().positive().default(6379),
   REDIS_PASSWORD: z.string().default(""),
+
+  // SMTP CONFIGURATION
+  SMTP_HOST: z.string().min(1),
+  SMTP_PORT: z.coerce.number().int().positive(),
+  SMTP_SECURE: z.enum(["true", "false"]).transform((value) => value === "true"),
+  SMTP_USER: z.string().min(1),
+  SMTP_PASSWORD: z.string().min(1),
+
+  // MAIL CONFIGURATION
+  MAIL_USER: z.string().email(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

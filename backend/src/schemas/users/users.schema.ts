@@ -5,7 +5,14 @@ import {
   varchar,
   text,
   timestamp,
+  pgEnum,
 } from "drizzle-orm/pg-core";
+
+export const userAccountStatusEnum = pgEnum("account_status", [
+  "active",
+  "pending_verification",
+  "suspended",
+]);
 
 export const usersTable = pgTable("users", {
   id: bigint("id", { mode: "bigint" }).generatedAlwaysAsIdentity().primaryKey(),
@@ -19,6 +26,8 @@ export const usersTable = pgTable("users", {
   passwordHash: text("password_hash"),
 
   userHandle: varchar("user_handle", { length: 255 }).notNull().unique(),
+
+  accountStatus: userAccountStatusEnum("account_status").notNull(),
 
   profilePicUrl: text("profile_pic_url"),
 

@@ -2,10 +2,12 @@ import env from "@configs/env.config.js";
 import argon2 from "argon2";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import crypto from "node:crypto";
+import { z } from "zod";
 
 export interface TokenPayload {
   publicId: string;
   username: string;
+  sessionId: string;
 }
 
 type TokenType = "access" | "refresh";
@@ -16,6 +18,10 @@ interface TokenConfiguration {
   algorithm: SignOptions["algorithm"];
 }
 
+// ---------------------------------------------
+// JWT Configuration
+// ---------------------------------------------
+
 const JWT_ISSUER = "converge";
 const JWT_AUDIENCE = "converge_api";
 const JWT_ALGORITHM = "HS256" as const;
@@ -24,12 +30,12 @@ const TOKEN_CONFIG = {
   access: {
     secret: env.JWT_ACCESS,
     expiresIn: "20m",
-    algorithm: "HS256",
+    algorithm: JWT_ALGORITHM,
   },
   refresh: {
     secret: env.JWT_REFRESH,
     expiresIn: "7d",
-    algorithm: "HS256",
+    algorithm: JWT_ALGORITHM,
   },
 } satisfies Record<TokenType, TokenConfiguration>;
 
@@ -40,6 +46,30 @@ const ARGON2_OPTIONS: Argon2Options = {
   memoryCost: 19456,
   timeCost: 2,
   parallelism: 1,
+};
+
+const sessionIdSchema = z.string().uuid();
+
+const validateTokenPayload = (
+  decoded: string | jwt.JwtPayload,
+): TokenPayload => {
+  if (
+    typeof decoded !== "object" ||
+    decoded === null ||
+    typeof decoded["publicId"] !== "string" ||
+    decoded["publicId"].length === 0 ||
+    typeof decoded["username"] !== "string" ||
+    decoded["username"].length === 0 ||
+    !sessionIdSchema.safeParse(decoded["sessionId"]).success
+  ) {
+    throw new jwt.JsonWebTokenError("Invalid token payload");
+  }
+
+  return {
+    publicId: decoded["publicId"],
+    username: decoded["username"],
+    sessionId: decoded["sessionId"],
+  };
 };
 
 const generateToken = (payload: TokenPayload, type: TokenType): string => {
@@ -63,19 +93,7 @@ const verifyToken = (token: string, type: TokenType): TokenPayload => {
     audience: JWT_AUDIENCE,
   });
 
-  if (
-    typeof decoded !== "object" ||
-    decoded === null ||
-    typeof decoded["publicId"] !== "string" ||
-    typeof decoded["username"] !== "string"
-  ) {
-    throw new jwt.JsonWebTokenError("Invalid token payload");
-  }
-
-  return {
-    publicId: decoded["publicId"],
-    username: decoded["username"],
-  };
+  return validateTokenPayload(decoded);
 };
 
 export const generateAccessToken = (payload: TokenPayload): string =>
