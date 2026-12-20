@@ -5,6 +5,9 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
+    "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
+    "test:coverage": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "db:generate": "pnpm exec drizzle-kit generate",
     "db:migrate": "pnpm exec drizzle-kit migrate",
     "compose:up": "docker compose up -d",
@@ -26,13 +29,21 @@
   "packageManager": "pnpm@12.30.1",
   "type": "module",
   "devDependencies": {
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.8",
+    "@jest/globals": "^30.5.2",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "babel-jest": "^30.5.2",
     "drizzle-kit": "^0.31.11",
+    "jest": "^30.5.2",
     "tsx": "^4.23.16"
   },
   "dependencies": {

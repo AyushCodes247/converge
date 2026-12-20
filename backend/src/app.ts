@@ -5,16 +5,20 @@ import cookieParser from "cookie-parser";
 import env from "@configs/env.config.js";
 import globalErrorHandler from "@middlewares/error.middleware.js";
 import router from "@routes/index.route.js";
+import {
+  loadSheddingConfig,
+  loadSheddingMiddleware,
+} from "@/load-shedding/index.js";
+import {
+  loadSheddingController,
+  resourceMonitor,
+} from "@/load-shedding/runtime.js";
 
 const app: Express = express();
 
 const allowedOrigins = env.CORS_ORIGIN.split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
 
 app.use(
   cors({
@@ -41,6 +45,18 @@ app.use(
     preload: true,
   }),
 );
+
+app.use(
+  loadSheddingMiddleware({
+    monitor: resourceMonitor,
+    controller: loadSheddingController,
+    config: loadSheddingConfig,
+  }),
+);
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
 app.use("/api/v1", router);
 
