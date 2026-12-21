@@ -36,6 +36,17 @@ const envSchema = z.object({
 
   // MAIL CONFIGURATION
   MAIL_USER: z.string().email(),
+
+  // GOOGLE OAUTH CREDENTIALS
+  GOOGLE_CLIENT_ID: z.string().min(1),
+  GOOGLE_CLIENT_SECRET: z.string().min(1),
+  GOOGLE_CALLBACK_URL: z.string().url(),
+
+  // GITHUB OAUTH CREDENTIALS
+  GITHUB_CLIENT_ID: z.string().min(1),
+  GITHUB_CLIENT_SECRET: z.string().min(1),
+  GITHUB_CALLBACK_URL: z.string().url(),
+
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
