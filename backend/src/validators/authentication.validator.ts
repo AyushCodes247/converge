@@ -60,7 +60,7 @@ export const sendEmailVerificationSchema = z.object({
 export const confirmEmailVerificationSchema = z.object({
   body: z
     .object({
-      token: tokenValidator,
+      otp : z.string().min(1)
     })
     .strict(),
 });

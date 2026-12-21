@@ -39,6 +39,9 @@ export interface GlobalPayload {
     username: string;
     email: string;
     userHandle: string;
+    accountStatus: string;
+    profileUrl: string | null;
+    avatarUrl: string | null;
     createdAt?: Date;
   };
   accessToken?: string;
@@ -113,7 +116,10 @@ class UserService {
           username: usersTable.username,
           email: usersTable.email,
           userHandle: usersTable.userHandle,
+          profileUrl: usersTable.profilePicUrl,
+          avatarUrl: usersTable.avatarUrl,
           createdAt: usersTable.createdAt,
+          accountStatus: usersTable.accountStatus,
         });
     } catch (error) {
       if (isDuplicateUserError(error)) {
@@ -162,7 +168,7 @@ class UserService {
     if (
       !user ||
       user.deletedAt !== null ||
-      user.accountStatus !== "active" ||
+      !["active", "pending_verification"].includes(user.accountStatus) ||
       !user.passwordHash
     ) {
       throw new AppError("Invalid email or password.", 401);
@@ -209,7 +215,10 @@ class UserService {
         username: user.username,
         email: user.email,
         userHandle: user.userHandle,
+        profileUrl: user.profilePicUrl,
+        avatarUrl: user.avatarUrl,
         createdAt: user.createdAt,
+        accountStatus: user.accountStatus,
       },
       accessToken,
       refreshToken,
@@ -232,6 +241,9 @@ class UserService {
         username: usersTable.username,
         email: usersTable.email,
         userHandle: usersTable.userHandle,
+        accountStatus: usersTable.accountStatus,
+        profileUrl: usersTable.profilePicUrl,
+        avatarUrl: usersTable.avatarUrl,
       });
 
     if (!user) {
@@ -268,6 +280,9 @@ class UserService {
           username: usersTable.username,
           email: usersTable.email,
           userHandle: usersTable.userHandle,
+          accountStatus: usersTable.accountStatus,
+          profileUrl: usersTable.profilePicUrl,
+          avatarUrl: usersTable.avatarUrl,
         })
         .from(usersTable)
         .where(eq(usersTable.publicId, publicId))
@@ -296,6 +311,9 @@ class UserService {
           username: usersTable.username,
           email: usersTable.email,
           userHandle: usersTable.userHandle,
+          accountStatus: usersTable.accountStatus,
+          profileUrl: usersTable.profilePicUrl,
+          avatarUrl: usersTable.avatarUrl,
         });
     } catch (error) {
       if (isDuplicateUserError(error)) {
@@ -337,6 +355,8 @@ class UserService {
         createdAt: true,
         deletedAt: true,
         accountStatus: true,
+        profilePicUrl: true,
+        avatarUrl: true,
       },
     });
 
@@ -374,6 +394,9 @@ class UserService {
         email: user.email,
         userHandle: user.userHandle,
         createdAt: user.createdAt,
+        accountStatus: user.accountStatus,
+        profileUrl: user.profilePicUrl,
+        avatarUrl: user.avatarUrl,
       },
       accessToken: newAccessToken,
       refreshToken: newRefreshToken,

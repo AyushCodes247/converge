@@ -6,7 +6,11 @@ declare global {
       publicId: string;
       username: string;
       email: string;
-      userhandle: string;
+      userHandle: string;
+      accountStatus: string;
+      sessionId: string;
+      profileUrl: string | null;
+      avatarUrl: string | null;
       createdAt: Date;
     }
 
