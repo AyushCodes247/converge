@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import db from "@/index.js";
-import { eq, or, sql } from "drizzle-orm";
+import { eq, or, sql, and } from "drizzle-orm";
 
 import { usersTable } from "@schemas/users/users.schema";
+import { userAuthIdentitiesTable } from "@schemas/users/user-auth-identities.schema";
 import { AppError } from "@utils/general.util.js";
 
 import {
@@ -31,6 +32,18 @@ interface RegisterPayload {
 interface LoginPayload {
   email: string;
   password: string;
+}
+
+export type OAuthProvider = "google" | "github";
+
+export interface OAuthPayload {
+  provider: OAuthProvider;
+  providerUserId: string;
+  email: string | null;
+  emailVerified: boolean;
+  username: string | null;
+  providerUsername: string | null;
+  profilePicUrl: string | null;
 }
 
 export interface GlobalPayload {
@@ -63,6 +76,28 @@ const isDuplicateUserError = (error: unknown): boolean => {
         databaseError.constraint.includes("email") ||
         databaseError.constraint.includes("user_handle") ||
         databaseError.constraint.includes("userhandle"))
+    ) {
+      return true;
+    }
+
+    current = databaseError.cause;
+  }
+
+  return false;
+};
+
+const isDuplicateOAuthIdentityError = (error: unknown): boolean => {
+  let current = error;
+
+  while (current instanceof Error) {
+    const databaseError = current as Error & {
+      code?: string;
+      constraint?: string;
+    };
+
+    if (
+      databaseError.code === "23505" &&
+      databaseError.constraint === "uq_provider_identity"
     ) {
       return true;
     }
@@ -225,6 +260,241 @@ class UserService {
     };
   }
 
+  async authenticateOAuth(oauthPayload: OAuthPayload): Promise<GlobalPayload> {
+    const {
+      provider,
+      providerUserId,
+      email,
+      emailVerified,
+      username,
+      providerUsername,
+      profilePicUrl,
+    } = oauthPayload;
+
+    if (!providerUserId.trim()) {
+      throw new AppError("Invalid OAuth provider identity.", 400);
+    }
+
+    // 1. Check whether this provider identity already exists.
+    const [existingIdentity] = await db
+      .select({
+        userPublicId: userAuthIdentitiesTable.userPublicId,
+      })
+      .from(userAuthIdentitiesTable)
+      .where(
+        and(
+          eq(userAuthIdentitiesTable.provider, provider),
+          eq(userAuthIdentitiesTable.providerUserId, providerUserId),
+        ),
+      )
+      .limit(1);
+
+    let user;
+
+    if (existingIdentity) {
+      // 2. Authenticate the existing Converge account.
+      const [existingUser] = await db
+        .select({
+          publicId: usersTable.publicId,
+          username: usersTable.username,
+          email: usersTable.email,
+          userHandle: usersTable.userHandle,
+          accountStatus: usersTable.accountStatus,
+          profileUrl: usersTable.profilePicUrl,
+          avatarUrl: usersTable.avatarUrl,
+          createdAt: usersTable.createdAt,
+          deletedAt: usersTable.deletedAt,
+        })
+        .from(usersTable)
+        .where(eq(usersTable.publicId, existingIdentity.userPublicId))
+        .limit(1);
+
+      if (
+        !existingUser ||
+        existingUser.deletedAt !== null ||
+        !["active", "pending_verification"].includes(existingUser.accountStatus)
+      ) {
+        throw new AppError("This Converge account is unavailable.", 401);
+      }
+
+      const [updatedUser] = await db
+        .update(usersTable)
+        .set({
+          lastLoginAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(usersTable.publicId, existingUser.publicId))
+        .returning({
+          publicId: usersTable.publicId,
+          username: usersTable.username,
+          email: usersTable.email,
+          userHandle: usersTable.userHandle,
+          accountStatus: usersTable.accountStatus,
+          profileUrl: usersTable.profilePicUrl,
+          avatarUrl: usersTable.avatarUrl,
+          createdAt: usersTable.createdAt,
+        });
+
+      if (!updatedUser) {
+        throw new AppError("OAuth authentication failed.", 500);
+      }
+
+      user = updatedUser;
+    } else {
+      // 3. A new OAuth identity requires an email address.
+      if (!email?.trim()) {
+        throw new AppError(
+          "A valid email address is required to create your Converge account.",
+          400,
+        );
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+
+      try {
+        user = await db.transaction(async (tx) => {
+          // 4. Never automatically link an existing email account.
+          const [existingEmailUser] = await tx
+            .select({
+              publicId: usersTable.publicId,
+            })
+            .from(usersTable)
+            .where(sql`LOWER(${usersTable.email}) = ${normalizedEmail}`)
+            .limit(1);
+
+          if (existingEmailUser) {
+            throw new AppError(
+              "An account with this email already exists. Sign in using your existing account.",
+              409,
+            );
+          }
+
+          // 5. Generate a unique handle for the OAuth user.
+          const handleSource =
+            providerUsername?.trim() ||
+            normalizedEmail.split("@")[0] ||
+            "convergeuser";
+
+          const baseHandle =
+            handleSource
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, "")
+              .slice(0, 40) || "convergeuser";
+
+          let userHandle = baseHandle;
+          let suffix = 1;
+
+          while (true) {
+            const [existingHandle] = await tx
+              .select({
+                publicId: usersTable.publicId,
+              })
+              .from(usersTable)
+              .where(eq(usersTable.userHandle, userHandle))
+              .limit(1);
+
+            if (!existingHandle) {
+              break;
+            }
+
+            userHandle = `${baseHandle}${suffix}`;
+            suffix++;
+          }
+
+          // 6. Create the Converge user.
+          const [newUser] = await tx
+            .insert(usersTable)
+            .values({
+              username:
+                username?.trim() ||
+                providerUsername?.trim() ||
+                normalizedEmail.split("@")[0] ||
+                "converge user",
+              email: normalizedEmail,
+              passwordHash: null,
+              userHandle,
+              accountStatus: emailVerified ? "active" : "pending_verification",
+              emailVerifiedAt: emailVerified ? new Date() : null,
+              profilePicUrl,
+              lastLoginAt: new Date(),
+            })
+            .returning({
+              publicId: usersTable.publicId,
+              username: usersTable.username,
+              email: usersTable.email,
+              userHandle: usersTable.userHandle,
+              accountStatus: usersTable.accountStatus,
+              profileUrl: usersTable.profilePicUrl,
+              avatarUrl: usersTable.avatarUrl,
+              createdAt: usersTable.createdAt,
+            });
+
+          if (!newUser) {
+            throw new AppError("Failed to create OAuth account.", 500);
+          }
+
+          // 7. Associate the provider identity with the new user.
+          await tx.insert(userAuthIdentitiesTable).values({
+            userPublicId: newUser.publicId,
+            provider,
+            providerUserId,
+          });
+
+          return newUser;
+        });
+      } catch (error) {
+        if (error instanceof AppError) {
+          throw error;
+        }
+
+        if (isDuplicateOAuthIdentityError(error)) {
+          throw new AppError(
+            "This OAuth identity has already been registered. Please try signing in again.",
+            409,
+          );
+        }
+
+        if (isDuplicateUserError(error)) {
+          throw new AppError(
+            "Email or user handle already exists. Please try again.",
+            409,
+          );
+        }
+
+        throw error;
+      }
+    }
+
+    // 8. Create the standard Converge authentication session.
+    const sessionId = crypto.randomUUID();
+
+    const tokenPayload = {
+      publicId: user.publicId,
+      username: user.username,
+      sessionId,
+    };
+
+    const accessToken = generateAccessToken(tokenPayload);
+    const refreshToken = generateRefreshToken(tokenPayload);
+
+    const sessionStored = await storeSessionTokens(
+      user.publicId,
+      sessionId,
+      accessToken,
+      refreshToken,
+    );
+
+    if (!sessionStored) {
+      throw new AppError("Unable to establish an authentication session.", 500);
+    }
+
+    return {
+      user,
+      accessToken,
+      refreshToken,
+    };
+  }
+
   async updateProfile(
     publicId: string,
     username: string,
@@ -316,7 +586,12 @@ class UserService {
           avatarUrl: usersTable.avatarUrl,
         });
     } catch (error) {
-      if (isDuplicateUserError(error)) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "23505"
+      ) {
         throw new AppError("User handle is already taken.", 409);
       }
 

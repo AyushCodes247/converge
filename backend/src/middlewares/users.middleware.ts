@@ -83,7 +83,7 @@ const auth: RequestHandler = asyncHandler(
       throw new AppError("Unauthorized.", 401);
     }
 
-    const cachedProfile = await getCacheProfile<unknown>(payload.publicId);
+    const cachedProfile : unknown = await getCacheProfile(payload.publicId);
 
     if (
       isCachedProfile(cachedProfile) &&

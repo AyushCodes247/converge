@@ -13,6 +13,7 @@ import {
   loadSheddingController,
   resourceMonitor,
 } from "@/load-shedding/runtime.js";
+import passport from "@configs/passport.config.js";
 
 const app: Express = express();
 
@@ -57,6 +58,8 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+app.use(passport.initialize());
 
 app.use("/api/v1", router);
 

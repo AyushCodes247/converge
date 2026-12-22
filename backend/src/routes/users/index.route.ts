@@ -13,6 +13,8 @@ import {
 
 import { confirmEmailVerificationSchema } from "@validators/authentication.validator.js";
 
+import { router as oauthRouter } from "./auth/index.route.js";
+
 export const router: Router = Router();
 
 // ==========================================
@@ -59,4 +61,9 @@ router.post("/refresh", UserController.refresh);
 
 router.post("/logout", authentication, UserController.logout);
 
+
+// ==========================================
+// OAUTH (GMAIL + GITHUB) Management Routes
+// ==========================================
+router.use("/auth", oauthRouter);
 export default router;
