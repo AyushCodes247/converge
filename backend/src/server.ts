@@ -3,12 +3,15 @@ import http from "node:http";
 import process from "node:process";
 import env from "@configs/env.config.js";
 import redis from "@configs/redis.config.js";
+import initializeSocket from "@ws/index.js";
 import {
   startLoadShedding,
   stopLoadShedding,
 } from "@/load-shedding/runtime.js";
 
 const server = http.createServer(app);
+
+const io = initializeSocket(server);
 
 let isShuttingDown = false;
 
@@ -26,11 +29,13 @@ async function startServer(): Promise<void> {
     server.listen(env.PORT, () => {
       console.info(`Server is running on PORT NO.: ${env.PORT}`);
       console.info("Resource-based load shedding initialized.");
+      console.info("Socket.IO server initialized.");
     });
   } catch (error) {
     console.error("Critical server initialization failed.", error);
 
     stopLoadShedding();
+    io.close();
     process.exit(1);
   }
 }

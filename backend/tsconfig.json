@@ -39,6 +39,7 @@
       "@controllers/*": ["./src/controllers/*"],
       "@services/*": ["./src/services/*"],
       "@validators/*": ["./src/validators/*"],
+      "@ws/*" : ["./src/ws/*"]
     }
   },
   "include": ["src/**/*.ts"],
